@@ -147,40 +147,80 @@ static void srv__send_resp(ClientConn *c, u8 status, Str8 body) {
     scratch_end(scratch);
 }
 
+static Str8 srv__next_tok(Str8 *rest) {
+    while (rest->len > 0u && (rest->data[0] == ' ' || rest->data[0] == '\t')) {
+        *rest = str8_skip(*rest, 1u);
+    }
+    usize i = 0u;
+    while (i < rest->len && rest->data[i] != ' ' && rest->data[i] != '\t') {
+        i++;
+    }
+    Str8 tok = str8_prefix(*rest, i);
+    *rest = str8_skip(*rest, i);
+    return tok;
+}
+
+static Session *srv__resolve_target(Server *srv, Str8 target) {
+    if (target.len == 0u || str8_eq(target, str8_lit("-"))) {
+        return srv->mux.sessions_first;
+    }
+    char buf[64];
+    usize n = OS_MIN(target.len, sizeof(buf) - 1u);
+    memcpy(buf, target.data, n);
+    buf[n] = '\0';
+    return mux_session_find(&srv->mux, buf);
+}
+
 static void srv__handle_cmd(ClientConn *c, Str8 cmd_str) {
     Server *srv = c->srv;
-    Str8 trimmed = str8_trim(cmd_str);
+    Str8 rest = cmd_str;
+    Str8 verb = srv__next_tok(&rest);
 
     ArenaTemp scratch = SCRATCH_BEGIN();
     Allocator sa = scratch.arena ? arena_allocator(scratch.arena) : srv->alloc;
     ByteBuf out;
     bytebuf_init(&out, sa);
 
-    if (str8_eq(trimmed, str8_lit("ls"))) {
+    if (str8_eq(verb, str8_lit("ls"))) {
         Session *s;
         LIST_FOR_EACH(s, srv->mux.sessions_first) {
-            usize wcount = 0u;
+            usize wcount = 0u, pcount = 0u;
             Window *w;
-            LIST_FOR_EACH(w, s->windows_first) wcount++;
-
+            LIST_FOR_EACH(w, s->windows_first) {
+                wcount++;
+                pcount += layout_count_leaves(w->root);
+            }
             usize ccount = 0u;
             ClientConn *cc;
             LIST_FOR_EACH(cc, srv->clients_first) {
                 if (cc->attached && cc->session == s) ccount++;
             }
-            bytebuf_push_fmt(&out, "%s: %zu windows (%ux%u)%s\n",
-                             s->name, wcount, (unsigned)s->cols, (unsigned)s->rows,
+            bytebuf_push_fmt(&out, "%s: %zu windows, %zu panes (%ux%u)%s\n",
+                             s->name, wcount, pcount, (unsigned)s->cols, (unsigned)s->rows,
                              ccount > 0u ? " (attached)" : "");
         }
         srv__send_resp(c, 0u, bytebuf_str(&out));
-    } else if (str8_starts_with(trimmed, str8_lit("kill"))) {
-        Str8 arg = str8_trim(str8_skip(trimmed, 4u));
-        char target[64] = { 0 };
-        if (arg.len > 0u) {
-            usize n = OS_MIN(arg.len, sizeof(target) - 1u);
-            memcpy(target, arg.data, n);
+    } else if (str8_eq(verb, str8_lit("new"))) {
+        Str8 name_tok = srv__next_tok(&rest);
+        char name[64] = { 0 };
+        if (name_tok.len > 0u) {
+            usize n = OS_MIN(name_tok.len, sizeof(name) - 1u);
+            memcpy(name, name_tok.data, n);
         }
-        Session *s = mux_session_find(&srv->mux, target);
+        if (name[0] != '\0' && mux_session_find(&srv->mux, name)) {
+            srv__send_resp(c, 1u, str8_lit("session already exists\n"));
+        } else {
+            Session *s = mux_session_create(&srv->mux, name, 80u, 24u);
+            if (!s) {
+                srv__send_resp(c, 1u, str8_lit("failed to create session\n"));
+            } else {
+                bytebuf_push_fmt(&out, "%s\n", s->name);
+                srv__send_resp(c, 0u, bytebuf_str(&out));
+            }
+        }
+    } else if (str8_eq(verb, str8_lit("kill"))) {
+        Str8 target = srv__next_tok(&rest);
+        Session *s = srv__resolve_target(srv, target);
         if (!s) {
             srv__send_resp(c, 1u, str8_lit("session not found\n"));
         } else {
@@ -191,6 +231,102 @@ static void srv__handle_cmd(ClientConn *c, Str8 cmd_str) {
                 }
             }
             mux_session_destroy(&srv->mux, s);
+            srv__send_resp(c, 0u, str8_empty());
+        }
+    } else if (str8_eq(verb, str8_lit("rename"))) {
+        Str8 target   = srv__next_tok(&rest);
+        Str8 new_name = srv__next_tok(&rest);
+        Session *s = srv__resolve_target(srv, target);
+        if (!s || new_name.len == 0u) {
+            srv__send_resp(c, 1u, str8_lit("invalid rename target or name\n"));
+        } else {
+            usize n = OS_MIN(new_name.len, sizeof(s->name) - 1u);
+            memcpy(s->name, new_name.data, n);
+            s->name[n] = '\0';
+            s->dirty = true;
+            srv__send_resp(c, 0u, str8_empty());
+        }
+    } else if (str8_eq(verb, str8_lit("split"))) {
+        Str8 dir_tok = srv__next_tok(&rest);
+        Str8 target  = srv__next_tok(&rest);
+        Session *s = srv__resolve_target(srv, target);
+        if (!s || !s->active_window) {
+            srv__send_resp(c, 1u, str8_lit("session not found\n"));
+        } else {
+            SplitDir dir = (dir_tok.len > 0u && dir_tok.data[0] == 'h')
+                           ? SPLIT_HORIZ : SPLIT_VERT;
+            Pane *p = mux_pane_split(s->active_window, dir);
+            if (!p) {
+                srv__send_resp(c, 1u, str8_lit("failed to split pane\n"));
+            } else {
+                srv__send_resp(c, 0u, str8_empty());
+            }
+        }
+    } else if (str8_eq(verb, str8_lit("window"))) {
+        Str8 sub    = srv__next_tok(&rest);
+        Str8 target = srv__next_tok(&rest);
+        Str8 arg    = srv__next_tok(&rest);
+        Session *s = srv__resolve_target(srv, target);
+        if (!s) {
+            srv__send_resp(c, 1u, str8_lit("session not found\n"));
+        } else if (str8_eq(sub, str8_lit("new"))) {
+            char wname[64] = { 0 };
+            if (arg.len > 0u) {
+                usize n = OS_MIN(arg.len, sizeof(wname) - 1u);
+                memcpy(wname, arg.data, n);
+            }
+            if (mux_window_create(s, wname)) {
+                srv__send_resp(c, 0u, str8_empty());
+            } else {
+                srv__send_resp(c, 1u, str8_lit("failed to create window\n"));
+            }
+        } else if (str8_eq(sub, str8_lit("next"))) {
+            mux_window_next(s);
+            srv__send_resp(c, 0u, str8_empty());
+        } else if (str8_eq(sub, str8_lit("prev"))) {
+            mux_window_prev(s);
+            srv__send_resp(c, 0u, str8_empty());
+        } else if (str8_eq(sub, str8_lit("kill"))) {
+            if (s->active_window) mux_window_close(s, s->active_window);
+            if (!s->windows_first) {
+                ClientConn *cc;
+                LIST_FOR_EACH(cc, srv->clients_first) {
+                    if (cc->session == s) srv__detach_client(cc, "[exited]");
+                }
+                mux_session_destroy(&srv->mux, s);
+            }
+            srv__send_resp(c, 0u, str8_empty());
+        } else if (str8_eq(sub, str8_lit("rename")) && arg.len > 0u && s->active_window) {
+            usize n = OS_MIN(arg.len, sizeof(s->active_window->name) - 1u);
+            memcpy(s->active_window->name, arg.data, n);
+            s->active_window->name[n] = '\0';
+            s->dirty = true;
+            srv__send_resp(c, 0u, str8_empty());
+        } else if (str8_eq(sub, str8_lit("select")) && arg.len > 0u) {
+            usize idx = 0u;
+            for (usize i = 0; i < arg.len; ++i) {
+                if (arg.data[i] >= '0' && arg.data[i] <= '9') {
+                    idx = idx * 10u + (usize)(arg.data[i] - '0');
+                }
+            }
+            if (mux_window_select_index(s, idx)) {
+                srv__send_resp(c, 0u, str8_empty());
+            } else {
+                srv__send_resp(c, 1u, str8_lit("window index out of range\n"));
+            }
+        } else {
+            srv__send_resp(c, 1u, str8_lit("unknown window subcommand\n"));
+        }
+    } else if (str8_eq(verb, str8_lit("send"))) {
+        Str8 target = srv__next_tok(&rest);
+        if (rest.len > 0u && rest.data[0] == ' ') {
+            rest = str8_skip(rest, 1u);
+        }
+        Session *s = srv__resolve_target(srv, target);
+        if (!s || !s->active_window || !s->active_window->active_pane) {
+            srv__send_resp(c, 1u, str8_lit("session or pane not found\n"));
+        } else {
+            mux_pane_write_input(s->active_window->active_pane, rest.data, rest.len);
             srv__send_resp(c, 0u, str8_empty());
         }
     } else {

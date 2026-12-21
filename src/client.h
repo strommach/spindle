@@ -13,5 +13,7 @@ int client_attach(const char *socket_path, const char *session_name, bool create
 
 /* Sends a control command (`IPC_CMD`) to the running server and prints output. */
 int client_run_cmd(const char *socket_path, const char *cmd_str);
+int client_run_cmd_raw(const char *socket_path, const void *data, usize len);
+int client_run_cmd_autospawn(const char *socket_path, const char *cmd_str, bool autospawn);
 
 #endif /* SPINDLE_CLIENT_H */

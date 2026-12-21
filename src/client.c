@@ -221,15 +221,29 @@ int client_attach(const char *socket_path, const char *session_name, bool create
     return 0;
 }
 
-int client_run_cmd(const char *socket_path, const char *cmd_str) {
+static int client__run_cmd_impl(const char *socket_path, const void *data, usize len, bool autospawn) {
     signal(SIGPIPE, SIG_IGN);
     int fd = ipc_connect(socket_path, false);
+    if (fd < 0 && autospawn) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            int rc = server_run(socket_path, true);
+            _exit(rc);
+        }
+        if (pid > 0) {
+            for (int i = 0; i < 200; ++i) {
+                os_sleep_ms(10);
+                fd = ipc_connect(socket_path, false);
+                if (fd >= 0) break;
+            }
+        }
+    }
     if (fd < 0) {
         fprintf(stderr, "spindle: no server running on %s\n", socket_path);
         return 1;
     }
 
-    if (!ipc_send_blocking(fd, IPC_CMD, cmd_str, strlen(cmd_str))) {
+    if (!ipc_send_blocking(fd, IPC_CMD, data, len)) {
         close(fd);
         fprintf(stderr, "spindle: failed to send command\n");
         return 1;
@@ -253,4 +267,16 @@ int client_run_cmd(const char *socket_path, const char *cmd_str) {
     bytebuf_free(&resp);
     close(fd);
     return rc;
+}
+
+int client_run_cmd(const char *socket_path, const char *cmd_str) {
+    return client__run_cmd_impl(socket_path, cmd_str, strlen(cmd_str), false);
+}
+
+int client_run_cmd_raw(const char *socket_path, const void *data, usize len) {
+    return client__run_cmd_impl(socket_path, data, len, false);
+}
+
+int client_run_cmd_autospawn(const char *socket_path, const char *cmd_str, bool autospawn) {
+    return client__run_cmd_impl(socket_path, cmd_str, strlen(cmd_str), autospawn);
 }
