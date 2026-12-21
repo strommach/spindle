@@ -8,10 +8,47 @@
 #define SPINDLE_CONFIG_H
 
 /* Version */
-#define SPINDLE_VERSION "0.4.0"
+#define SPINDLE_VERSION "0.5.0"
 
 /* Prefix key: Ctrl-a (0x01). Change to 0x02 for Ctrl-b. */
 #define SPINDLE_PREFIX_KEY 0x01
+
+/* Suckless-style compile-time prefix keybinding table.
+ * Press SPINDLE_PREFIX_KEY followed by any key below. */
+#define SPINDLE_KEYBINDINGS {                \
+    { 'd',  ACT_DETACH       },              \
+    { '%',  ACT_SPLIT_VERT   },              \
+    { '|',  ACT_SPLIT_VERT   },              \
+    { '"',  ACT_SPLIT_HORIZ  },              \
+    { '-',  ACT_SPLIT_HORIZ  },              \
+    { 'x',  ACT_CLOSE_PANE   },              \
+    { 'z',  ACT_ZOOM_PANE    },              \
+    { 'h',  ACT_FOCUS_LEFT   },              \
+    { 'j',  ACT_FOCUS_DOWN   },              \
+    { 'k',  ACT_FOCUS_UP     },              \
+    { 'l',  ACT_FOCUS_RIGHT  },              \
+    { 'H',  ACT_RESIZE_LEFT  },              \
+    { 'J',  ACT_RESIZE_DOWN  },              \
+    { 'K',  ACT_RESIZE_UP    },              \
+    { 'L',  ACT_RESIZE_RIGHT },              \
+    { 'c',  ACT_WIN_NEW      },              \
+    { 'n',  ACT_WIN_NEXT     },              \
+    { 'p',  ACT_WIN_PREV     },              \
+    { '&',  ACT_WIN_CLOSE    },              \
+    { '0',  ACT_WIN_SELECT_0 },              \
+    { '1',  ACT_WIN_SELECT_1 },              \
+    { '2',  ACT_WIN_SELECT_2 },              \
+    { '3',  ACT_WIN_SELECT_3 },              \
+    { '4',  ACT_WIN_SELECT_4 },              \
+    { '5',  ACT_WIN_SELECT_5 },              \
+    { '6',  ACT_WIN_SELECT_6 },              \
+    { '7',  ACT_WIN_SELECT_7 },              \
+    { '8',  ACT_WIN_SELECT_8 },              \
+    { '9',  ACT_WIN_SELECT_9 },              \
+    { '[',  ACT_COPY_MODE    },              \
+    { ']',  ACT_PASTE        },              \
+    { 'r',  ACT_REDRAW       }               \
+}
 
 /* Escape sequence disambiguation timeout (milliseconds) */
 #define SPINDLE_ESC_TIMEOUT_MS 25
