@@ -41,7 +41,11 @@ MAIN_OBJ   := $(BUILD)/main.o
 TEST_SRCS := $(wildcard tests/test_*.c)
 TEST_BINS := $(patsubst tests/%.c,$(BUILD)/%,$(TEST_SRCS))
 
-.PHONY: all test check clean
+PREFIX   ?= /usr/local
+BINDIR   := $(PREFIX)/bin
+MANDIR   := $(PREFIX)/share/man/man1
+
+.PHONY: all test check install uninstall clean
 
 all: $(TARGET)
 
@@ -73,6 +77,17 @@ test: $(TEST_BINS)
 check:
 	@$(MAKE) clean
 	@$(MAKE) ASAN=1 test
+
+install: $(TARGET)
+	install -d $(DESTDIR)$(BINDIR)
+	install -m 755 $(TARGET) $(DESTDIR)$(BINDIR)/$(TARGET)
+	@if [ -f spindle.1 ]; then \
+		install -d $(DESTDIR)$(MANDIR); \
+		install -m 644 spindle.1 $(DESTDIR)$(MANDIR)/spindle.1; \
+	fi
+
+uninstall:
+	rm -f $(DESTDIR)$(BINDIR)/$(TARGET) $(DESTDIR)$(MANDIR)/spindle.1
 
 clean:
 	rm -rf $(BUILD) $(TARGET)

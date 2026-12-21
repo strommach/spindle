@@ -207,6 +207,29 @@ TEST(term_osc_dsr_and_resize) {
     term_free(&t);
 }
 
+TEST(term_cbt_cht_and_throughput_stress) {
+    Term t;
+    ASSERT_TRUE(term_init(&t, heap_allocator(), 80, 24, 256));
+
+    /* CHT (forward tab) and CBT (backward tab) */
+    feed_str(&t, "\x1b[2I"); /* Jump to col 16 */
+    ASSERT_EQ(16, t.cur.x);
+    feed_str(&t, "\x1b[1Z"); /* Back to col 8 */
+    ASSERT_EQ(8, t.cur.x);
+
+    /* Feed 1000 colored lines + interspersed resizes under ASan/UBSan */
+    const char *line = "\x1b[38;5;45mSpindle\x1b[0m \x1b[1;38;2;255;120;50mfast\x1b[0m 中🚀\r\n";
+    usize llen = strlen(line);
+    for (int i = 0; i < 1000; ++i) {
+        term_feed(&t, (const u8 *)line, llen);
+        if (i == 300) ASSERT_TRUE(term_resize(&t, 40, 12));
+        if (i == 600) ASSERT_TRUE(term_resize(&t, 120, 30));
+    }
+    ASSERT_EQ(256, t.scrollback.count);
+
+    term_free(&t);
+}
+
 int main(void) {
     RUN_TEST(term_print_wrap_and_scrollback);
     RUN_TEST(term_sgr_colors_and_attrs);
@@ -214,6 +237,7 @@ int main(void) {
     RUN_TEST(term_alt_screen_preserves_primary);
     RUN_TEST(term_wide_utf8_and_split_chunks);
     RUN_TEST(term_osc_dsr_and_resize);
+    RUN_TEST(term_cbt_cht_and_throughput_stress);
     scratch_release_thread();
     return TEST_SUMMARY();
 }
