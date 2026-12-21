@@ -8,7 +8,7 @@
 #define SPINDLE_CONFIG_H
 
 /* Version */
-#define SPINDLE_VERSION "0.5.0"
+#define SPINDLE_VERSION "0.6.0"
 
 /* Prefix key: Ctrl-a (0x01). Change to 0x02 for Ctrl-b. */
 #define SPINDLE_PREFIX_KEY 0x01

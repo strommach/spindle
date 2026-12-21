@@ -31,7 +31,8 @@ endif
 CORE_SRCS := src/util_buf.c src/util_ring.c src/utf8.c \
              src/sys_pty.c src/sys_tty.c src/event.c \
              src/vt_parser.c src/grid.c src/term.c src/render.c \
-             src/layout.c src/session.c src/input.c
+             src/layout.c src/session.c src/input.c \
+             src/ipc.c src/server.c src/client.c
 MAIN_SRC  := src/main.c
 VENDOR_OBJ := $(BUILD)/vendor.o
 CORE_OBJS  := $(patsubst src/%.c,$(BUILD)/%.o,$(CORE_SRCS))
