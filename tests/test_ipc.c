@@ -110,8 +110,32 @@ TEST(server_session_persist_detach_and_kill) {
     ASSERT_EQ(IPC_RESP, type);
     ASSERT_TRUE(payload.len > 1u);
     ASSERT_EQ(0, payload.data[0]);
-    ASSERT_TRUE(str8_find(bytebuf_str(&payload), str8_lit("work: 1 windows")) >= 0);
+    ASSERT_TRUE(str8_find(bytebuf_str(&payload), str8_lit("work: 1 windows, 1 panes")) >= 0);
     close(fd2);
+
+    /* Split pane vertically & create second window via IPC_CMD */
+    int fds = ipc_connect(sock_path, false);
+    ASSERT_TRUE(fds >= 0);
+    ASSERT_TRUE(ipc_send_blocking(fds, IPC_CMD, "split v work", 12));
+    ASSERT_TRUE(ipc_recv_blocking(fds, &type, &payload));
+    ASSERT_EQ(0, payload.data[0]);
+    close(fds);
+
+    int fdw = ipc_connect(sock_path, false);
+    ASSERT_TRUE(fdw >= 0);
+    ASSERT_TRUE(ipc_send_blocking(fdw, IPC_CMD, "window new work editor", 22));
+    ASSERT_TRUE(ipc_recv_blocking(fdw, &type, &payload));
+    ASSERT_EQ(0, payload.data[0]);
+    close(fdw);
+
+    /* Confirm 2 windows, 3 panes */
+    int fdl = ipc_connect(sock_path, false);
+    ASSERT_TRUE(fdl >= 0);
+    ASSERT_TRUE(ipc_send_blocking(fdl, IPC_CMD, "ls", 2));
+    ASSERT_TRUE(ipc_recv_blocking(fdl, &type, &payload));
+    ASSERT_EQ(0, payload.data[0]);
+    ASSERT_TRUE(str8_find(bytebuf_str(&payload), str8_lit("work: 2 windows, 3 panes")) >= 0);
+    close(fdl);
 
     /* Kill session "work" -> server exits cleanly */
     int fd3 = ipc_connect(sock_path, false);
