@@ -1,0 +1,3 @@
+[submodule "include/machina"]
+	path = include/machina
+	url = https://github.com/strommach/machina.git

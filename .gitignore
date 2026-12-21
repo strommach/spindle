@@ -1,0 +1,12 @@
+# Build outputs
+build/
+spindle
+*.o
+*.dSYM/
+
+# Editor / OS junk
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
