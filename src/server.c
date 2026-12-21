@@ -1,5 +1,6 @@
 #include "server.h"
 #include "config.h"
+#include "copy.h"
 #include "event.h"
 #include "input.h"
 #include "ipc.h"
@@ -94,6 +95,7 @@ static void srv__on_action(void *ctx, MuxAction act) {
         case ACT_WIN_NEXT:     mux_window_next(s); break;
         case ACT_WIN_PREV:     mux_window_prev(s); break;
         case ACT_WIN_CLOSE:    mux_window_close(s, w); break;
+        case ACT_COPY_MODE:    if (w->active_pane) copy_enter(w->active_pane); break;
         case ACT_PASTE:        if (w->active_pane) mux_pane_paste(&srv->mux, w->active_pane); break;
         case ACT_REDRAW:       screen_invalidate(&c->screen); s->dirty = true; break;
         default:
@@ -249,10 +251,15 @@ static void srv__handle_msg(ClientConn *c, IpcMsgType type, Str8 payload) {
             break;
         case IPC_INPUT:
             if (c->attached && c->session && payload.len > 0u) {
-                bool prev_pfx = c->input.prefix_armed;
-                input_feed(&c->input, payload.data, payload.len, os_time_ns());
-                if (c->session && c->input.prefix_armed != prev_pfx) {
-                    c->session->dirty = true;
+                Pane *ap = c->session->active_window ? c->session->active_window->active_pane : NULL;
+                if (ap && ap->copy.active) {
+                    copy_handle_input(&srv->mux, ap, payload.data, payload.len);
+                } else {
+                    bool prev_pfx = c->input.prefix_armed;
+                    input_feed(&c->input, payload.data, payload.len, os_time_ns());
+                    if (c->session && c->input.prefix_armed != prev_pfx) {
+                        c->session->dirty = true;
+                    }
                 }
             }
             break;
