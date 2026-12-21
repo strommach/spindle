@@ -28,7 +28,7 @@ else ifeq ($(UNAME_S),Darwin)
     LDFLAGS += -lpthread
 endif
 
-CORE_SRCS := src/util_buf.c src/util_ring.c
+CORE_SRCS := src/util_buf.c src/util_ring.c src/utf8.c
 MAIN_SRC  := src/main.c
 VENDOR_OBJ := $(BUILD)/vendor.o
 CORE_OBJS  := $(patsubst src/%.c,$(BUILD)/%.o,$(CORE_SRCS))
