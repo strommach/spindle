@@ -491,6 +491,26 @@ static void term__on_csi(void *ctx, u8 final, u8 prefix,
             t->cur.pending_wrap = false;
             break;
         }
+        case 'I': { /* CHT: cursor forward tabulation */
+            i32 n = OS_MAX(1, vt_param(params, nparams, 0u, 1));
+            t->cur.pending_wrap = false;
+            for (i32 k = 0; k < n && t->cur.x + 1u < t->cols; ++k) {
+                u16 nx = (u16)(t->cur.x + 1u);
+                while (nx + 1u < t->cols && (!t->tabstops || !t->tabstops[nx])) nx++;
+                t->cur.x = nx;
+            }
+            break;
+        }
+        case 'Z': { /* CBT: cursor backward tabulation */
+            i32 n = OS_MAX(1, vt_param(params, nparams, 0u, 1));
+            t->cur.pending_wrap = false;
+            for (i32 k = 0; k < n && t->cur.x > 0u; ++k) {
+                u16 nx = (u16)(t->cur.x - 1u);
+                while (nx > 0u && (!t->tabstops || !t->tabstops[nx])) nx--;
+                t->cur.x = nx;
+            }
+            break;
+        }
         case 'J': { /* ED */
             i32 mode = vt_param(params, nparams, 0u, 0);
             if (mode == 0) {
