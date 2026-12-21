@@ -1,0 +1,77 @@
+.TH SPINDLE 1 "2026" "spindle 1.0.0" "User Commands"
+.SH NAME
+spindle \- minimalist, hackable terminal multiplexer
+.SH SYNOPSIS
+.B spindle
+.RI [ command ]
+.RI [ options ]
+.SH DESCRIPTION
+.B spindle
+is a minimalist, fast, zero-dependency C99 terminal multiplexer built on a
+client-server daemon architecture over Unix domain sockets.
+When invoked without arguments, it attaches to an existing session or spawns a
+background server and creates a new default session.
+.SH COMMANDS
+.TP
+.B new \fR[\fB-s\fR \fIname\fR] [\fB-d\fR]
+Create a new session (optionally named) and attach to it, or leave it detached
+when \fB-d\fR is specified.
+.TP
+.B attach \fR[\fB-t\fR \fIname\fR]
+Attach to an existing session (alias: \fBa\fR).
+.TP
+.B ls
+List active sessions, window/pane counts, and dimensions.
+.TP
+.B kill \fR[\fB-t\fR \fIname\fR]
+Terminate the target session and its panes.
+.TP
+.B rename \fR[\fB-t\fR \fIname\fR] \fInew-name\fR
+Rename an active session.
+.TP
+.B split \fR[\fB-t\fR \fIname\fR] [\fB-v\fR|\fB-h\fR]
+Split the active pane vertically (\fB-v\fR, side-by-side) or horizontally
+(\fB-h\fR, stacked).
+.TP
+.B window \fR[\fB-t\fR \fIname\fR] \fIsubcmd\fR
+Manage windows: \fBnew\fR [\fIname\fR], \fBnext\fR, \fBprev\fR, \fBkill\fR,
+\fBrename\fR \fIname\fR, or \fBselect\fR \fIindex\fR.
+.TP
+.B send \fR[\fB-t\fR \fIname\fR] \fIkeys...\fR
+Send literal text or key names (\fBEnter\fR, \fBEscape\fR, \fBTab\fR,
+\fBSpace\fR, \fBBSpace\fR, \fBC-x\fR) to the active pane.
+.TP
+.B server
+Run the daemon in the foreground without detaching.
+.SH KEYBINDINGS
+Default prefix key is \fBCtrl-a\fR (customizable in \fIconfig.h\fR):
+.TP
+\fBCtrl-a d\fR
+Detach client without closing session.
+.TP
+\fBCtrl-a %\fR / \fBCtrl-a "\fR
+Split pane vertically / horizontally.
+.TP
+\fBCtrl-a h/j/k/l\fR (or Arrows)
+Move pane focus directionally.
+.TP
+\fBCtrl-a H/J/K/L\fR
+Resize active split.
+.TP
+\fBCtrl-a z\fR / \fBCtrl-a x\fR
+Toggle pane zoom / close active pane.
+.TP
+\fBCtrl-a c\fR / \fBn\fR / \fBp\fR / \fB0..9\fR
+Create, cycle, or select windows.
+.TP
+\fBCtrl-a [\fR / \fBCtrl-a ]\fR
+Enter vi scrollback copy mode / paste yanked text.
+.SH ENVIRONMENT
+.TP
+.B SPINDLE_SOCKET
+Override the Unix domain socket path.
+.TP
+.B SPINDLE
+Set automatically inside managed panes as \fIsocket,session,pane_id\fR.
+.SH LICENSE
+MIT License.

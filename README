@@ -1,0 +1,137 @@
+# Spindle
+
+A minimalist, fast, zero-dependency, hackable terminal multiplexer written in
+strict C99 on top of [Machina](include/machina/README).
+
+Spindle implements the **pure essentials** of a daily-driver multiplexer—session
+persistence over Unix domain sockets, VT500/xterm emulation with TrueColor and
+UTF-8, binary-space-partitioning splits, windows, flicker-free diff rendering,
+vi scrollback copy mode with OSC 52 clipboard, and a scriptable CLI—in ~6.8k
+lines of readable C compiling to a single ~130 KB binary.
+
+## Design Philosophy
+
+- **Zero third-party dependencies**: only POSIX/libc and vendored `include/machina`.
+- **Single-binary client-server daemon**: auto-spawns in the background on first
+  use and exits cleanly when the last session terminates.
+- **Suckless hackability + Unix scriptability**: configure defaults at compile
+  time in `config.h` (zero config-DSL overhead) and automate live workspaces via
+  CLI subcommands (`spindle new -d`, `split`, `window`, `send`, `ls`, `kill`).
+- **Flicker-free rendering**: cell-level front/back diffing, SGR delta
+  compression, and Synchronized Output (`CSI ?2026h`..`l`).
+
+## Building & Installing
+
+Clone with submodules (for `include/machina`):
+
+```sh
+git clone --recursive <repo-url>
+cd spindle
+```
+
+Build debug or optimized release binary:
+
+```sh
+make              # Debug build (-O0 -g)
+make RELEASE=1    # Optimized release build (-O2 -DNDEBUG)
+make check        # Run unit & integration test suite under ASan + UBSan
+sudo make install # Installs spindle and spindle.1 to /usr/local
+```
+
+## CLI Usage
+
+```sh
+spindle                              # Attach or create default session
+spindle new [-s name] [-d]           # Create session (optionally detached)
+spindle attach [-t name]             # Attach to existing session
+spindle ls                           # List active sessions
+spindle kill [-t name]               # Kill session
+spindle rename [-t name] <new-name>  # Rename session
+spindle split [-t name] [-v|-h]      # Split active pane (vertical or horizontal)
+spindle window [-t name] <subcmd>    # new [name] | next | prev | kill | rename <n> | select <i>
+spindle send [-t name] <keys...>     # Send text/keys (Enter, Escape, Tab, C-x)
+spindle server                       # Run daemon in foreground
+```
+
+### Scripting a Workspace
+
+```sh
+spindle new -d -s dev
+spindle split -t dev -v
+spindle send -t dev "htop" Enter
+spindle window -t dev new editor
+spindle send -t dev "nvim" Enter
+spindle attach -t dev
+```
+
+Inside managed panes, `$SPINDLE` is automatically exported (`socket,session,pane`)
+so nested `spindle` commands target the current session without `-t`.
+
+## Default Keybindings (`Ctrl-a` prefix)
+
+| Key | Action |
+|---|---|
+| `Ctrl-a Ctrl-a` | Send literal `Ctrl-a` to active pane |
+| `Ctrl-a d` | Detach client (session keeps running) |
+| `Ctrl-a %` or `\|` | Split pane vertically (left \| right) |
+| `Ctrl-a "` or `-` | Split pane horizontally (top / bottom) |
+| `Ctrl-a x` | Close active pane |
+| `Ctrl-a z` | Toggle zoom (fullscreen active pane) |
+| `Ctrl-a h/j/k/l` or Arrows | Move focus left / down / up / right |
+| `Ctrl-a H/J/K/L` | Resize active split |
+| `Ctrl-a c` | Create new window |
+| `Ctrl-a n` / `p` | Next / previous window |
+| `Ctrl-a 0..9` | Select window by index |
+| `Ctrl-a &` | Close active window |
+| `Ctrl-a [` | Enter vi scrollback / copy mode |
+| `Ctrl-a ]` | Paste yanked buffer (bracketed-paste aware) |
+| `Ctrl-a r` | Force full redraw |
+
+### Vi Copy Mode (`Ctrl-a [`)
+
+- `h/j/k/l` or Arrow keys: move cursor & scroll history
+- `Ctrl-u` / `Ctrl-d`: half-page up / down; `Ctrl-b` / `Ctrl-f`: full-page up / down
+- `g` / `G`: top of scrollback / live bottom; `0` / `$`: line start / end
+- `v` / `V`: toggle character / line selection
+- `y` or `Enter`: yank to internal buffer + host clipboard (OSC 52) and exit
+- `/query` + `Enter`, `n` / `N`: backward / forward substring search
+- `q` or `Esc`: exit copy mode
+
+## Hacking Spindle
+
+Edit `config.h` and run `make` (incremental rebuilds take < 0.2s because Machina
+is compiled once in `vendor.c`):
+
+- `SPINDLE_PREFIX_KEY`: change prefix (e.g., `0x02` for `Ctrl-b`)
+- `SPINDLE_KEYBINDINGS`: add, remap, or remove prefix bindings
+- `SPINDLE_SCROLLBACK_LINES`: scrollback capacity per pane
+- `SPINDLE_COLOR_*` & `SPINDLE_BORDER_*`: customize palette and box-drawing glyphs
+- `SPINDLE_ENABLE_MOUSE`: toggle SGR mouse click-to-focus & pane-local passthrough
+
+### Architecture Overview
+
+```text
+vendor.c       Machina single-TU implementation (Arenas, Scratch, Lists, Str8, I/O)
+config.h       Compile-time keybindings, colors, glyphs, and tuning constants
+src/util_*     ByteBuf (Machina Writer adapter) and power-of-two RingBuf
+src/utf8.*     Streaming UTF-8 decoder/encoder and compact wcwidth table
+src/sys_pty.*  POSIX PTY spawning, TIOCSWINSZ resize, non-blocking I/O
+src/sys_tty.*  Host raw mode termios and async-signal-safe self-pipe
+src/event.*    Lightweight poll() event loop
+src/vt_parser.* Paul Williams VT500 escape sequence state machine
+src/grid.*     Packed 16-byte Cell grid, alt screen, and scrollback ring
+src/term.*     Virtual terminal emulator (SGR, DECSTBM, OSC 0/2/52, DSR)
+src/render.*   Front/back Screen diff compositor with ?2026h..l sync output
+src/layout.*   Binary-space-partitioning split tree and neighbor focus
+src/session.*  Session -> Window -> Pane lifecycle, borders, and status bar
+src/input.*    Prefix key state machine, ESC timeout, and SGR mouse parser
+src/copy.*     Vi scrollback navigation, visual selection, search, OSC 52
+src/ipc.*      AF_UNIX socket transport and 8-byte binary frame protocol
+src/server.*   Background daemon managing sessions, PTYs, and attached clients
+src/client.*   Thin attached TTY frontend and auto-daemon bootstrap
+src/cli.*      CLI subcommand parser and $SPINDLE target resolution
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
