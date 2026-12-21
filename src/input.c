@@ -95,9 +95,11 @@ static void input__dispatch_csi(InputState *in) {
     u8 btn = 0, fin = 0;
     u16 mx = 0, my = 0;
     if (input__try_parse_sgr_mouse(in->esc_buf, in->esc_len, &btn, &mx, &my, &fin)) {
-        if (fin == 'M' && (btn & 0x43u) == 0u && in->cb.on_mouse_click) {
-            in->cb.on_mouse_click(in->cb.ctx, mx, my);
+        if (in->cb.on_mouse) {
+            in->cb.on_mouse(in->cb.ctx, btn, mx, my, fin == 'M');
         }
+        in->esc_len = 0u;
+        return;
     }
 #endif
     input__passthrough(in, in->esc_buf, in->esc_len);

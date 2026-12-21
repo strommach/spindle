@@ -49,7 +49,7 @@ typedef struct KeyBinding {
 typedef struct InputCallbacks {
     void (*on_action)(void *ctx, MuxAction action);
     void (*on_passthrough)(void *ctx, const u8 *data, usize len);
-    void (*on_mouse_click)(void *ctx, u16 x, u16 y);
+    void (*on_mouse)(void *ctx, u8 btn, u16 x, u16 y, bool pressed);
     void *ctx;
 } InputCallbacks;
 

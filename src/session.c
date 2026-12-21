@@ -544,8 +544,12 @@ static void render__copy_overlay(Screen *scr, const Pane *pane, Rect r) {
                 if (ay == y1) ex = OS_MIN(ex, x1);
             }
             for (u16 vx = sx; vx <= ex && vx < r.w; ++vx) {
-                usize idx = (usize)(r.y + vy) * (usize)scr->cols + (usize)(r.x + vx);
-                scr->back[idx].attrs ^= (u16)ATTR_REVERSE;
+                u16 gx = (u16)(r.x + vx);
+                u16 gy = (u16)(r.y + vy);
+                if (gx < scr->cols && gy < scr->rows) {
+                    usize idx = (usize)gy * (usize)scr->cols + (usize)gx;
+                    scr->back[idx].attrs ^= (u16)ATTR_REVERSE;
+                }
             }
         }
     }

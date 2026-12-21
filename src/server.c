@@ -124,10 +124,50 @@ static void srv__on_passthrough(void *ctx, const u8 *data, usize len) {
     }
 }
 
-static void srv__on_mouse_click(void *ctx, u16 x, u16 y) {
+static void srv__on_mouse(void *ctx, u8 btn, u16 x, u16 y, bool pressed) {
     ClientConn *c = (ClientConn *)ctx;
-    if (c->session && c->session->active_window) {
-        mux_pane_focus_at(c->session->active_window, x, y);
+    if (!c->session || !c->session->active_window) return;
+    Window *w = c->session->active_window;
+
+    /* Left-click press focuses the pane under the cursor */
+    if (pressed && (btn & 0x43u) == 0u) {
+        mux_pane_focus_at(w, x, y);
+    }
+
+    Pane *target = w->active_pane;
+    if (!target) return;
+
+    Rect r;
+    if (w->zoomed || !target->node) {
+        r.x = 0u; r.y = 0u;
+        r.w = c->session->cols;
+        r.h = (c->session->rows > 1u) ? (u16)(c->session->rows - 1u) : 1u;
+    } else {
+        r = target->node->rect;
+    }
+
+    if (x < r.x || x >= r.x + r.w || y < r.y || y >= r.y + r.h) {
+        return;
+    }
+
+    u32 mouse_mask = TERM_MODE_MOUSE_X10 | TERM_MODE_MOUSE_BTN | TERM_MODE_MOUSE_ANY;
+    if (target->term.modes & mouse_mask) {
+        /* Translate to pane-local 1-based SGR mouse event */
+        u16 lx = (u16)(x - r.x + 1u);
+        u16 ly = (u16)(y - r.y + 1u);
+        char seq[32];
+        int n = snprintf(seq, sizeof(seq), "\x1b[<%u;%u;%u%c",
+                         (unsigned)btn, (unsigned)lx, (unsigned)ly,
+                         pressed ? 'M' : 'm');
+        if (n > 0) {
+            mux_pane_write_input(target, seq, (usize)n);
+        }
+    } else if (pressed && btn == 64u && !target->term.using_alt &&
+               target->term.scrollback.count > 0u) {
+        /* Mouse wheel up on non-mouse pane enters copy mode & scrolls up */
+        copy_enter(target);
+        u8 up[3] = { 'k', 'k', 'k' };
+        copy_handle_input(&c->srv->mux, target, up, sizeof(up));
     }
 }
 
@@ -443,7 +483,7 @@ static void srv__on_accept(int fd, u32 revents, void *ctx) {
             continue;
         }
         c->srv = srv;
-        InputCallbacks icb = { srv__on_action, srv__on_passthrough, srv__on_mouse_click, c };
+        InputCallbacks icb = { srv__on_action, srv__on_passthrough, srv__on_mouse, c };
         input_init(&c->input, icb);
         DLL_PUSH_BACK(srv->clients_first, srv->clients_last, c);
     }
